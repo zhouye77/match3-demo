@@ -182,15 +182,30 @@ function renderBoard() {
   for (const [id, el] of els) if (!tiles[id]) el.remove();
 }
 function renderTray(ids = state.tray) {
-  $('#tray').innerHTML = Array.from(
-    { length: 7 },
-    (_, i) =>
-      '<div class="slot">' +
-      (i < ids.length
-        ? '<div class="mini" data-stored="' + ids[i] + '">' + plate(state.kinds[ids[i]]) + '</div>'
-        : '') +
-      '</div>',
-  ).join('');
+  const tray = $('#tray');
+  if (!tray.children.length) {
+    for (let i = 0; i < 7; i++) {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      tray.append(slot);
+    }
+  }
+  [...tray.children].forEach((slot, i) => {
+    const id = ids[i],
+      current = slot.firstElementChild;
+    if (id === undefined) {
+      current?.remove();
+      return;
+    }
+    const kind = state.kinds[id];
+    if (current && +current.dataset.stored === id && +current.dataset.kind === kind) return;
+    const item = document.createElement('div');
+    item.className = 'mini';
+    item.dataset.stored = id;
+    item.dataset.kind = kind;
+    item.innerHTML = plate(kind);
+    slot.replaceChildren(item);
+  });
 }
 function paint(trayIds = state.tray) {
   renderBoard();

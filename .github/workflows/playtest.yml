@@ -28,8 +28,8 @@ jobs:
         if: github.ref != 'refs/heads/main' && hashFiles('docs/feedback.mjs') != ''
         run: |
           python -m http.server 3177 --bind 127.0.0.1 --directory docs >/tmp/tide-server.log 2>&1 &
-          python tests/browser.py --browser webkit --artifacts captures
           python tests/feedback.py --url http://127.0.0.1:3177/
+          python tests/browser.py --browser webkit --artifacts captures
       - name: Record original live feedback
         if: github.ref == 'refs/heads/fix/tide-visible-effects' && hashFiles('docs/feedback.mjs') == ''
         run: python tests/feedback.py --url https://zhouye77.github.io/match3-demo/ --baseline
