@@ -772,13 +772,6 @@ footer {
   transform-origin: 0 0;
   will-change: transform;
 }
-.spark {
-  position: fixed;
-  width: 5px;
-  height: 5px;
-  border-radius: 2px;
-  background: var(--gold);
-}
 #callout {
   position: absolute;
   z-index: 12;

@@ -11,6 +11,7 @@ import {
   validSave,
 } from './engine.mjs';
 import { Sound } from './sound.mjs';
+import { transfer, archive, clearFeedback, toolSeal, resultSeal } from './feedback.mjs?v=2';
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 const icon = (id) => '<svg aria-hidden="true"><use href="#i-' + id + '"/></svg>';
@@ -51,6 +52,7 @@ function save() {
   } catch {}
 }
 function home() {
+  clearFeedback();
   inGame = false;
   hideDialog();
   document.body.classList.remove('in-game');
@@ -232,63 +234,6 @@ async function motion(el, frames, ms, easing = 'ease-out') {
     await el.animate(frames, { duration: ms, easing }).finished;
   } catch {}
 }
-async function fly(rect, dest, kind) {
-  const el = document.createElement('div');
-  el.className = 'mini flying';
-  el.innerHTML = plate(kind);
-  Object.assign(el.style, {
-    left: rect.left + 'px',
-    top: rect.top + 'px',
-    width: rect.width + 'px',
-    height: rect.height + 'px',
-  });
-  $('#fxlayer').append(el);
-  const dx = dest.left - rect.left,
-    dy = dest.top - rect.top,
-    scale = dest.width / rect.width;
-  await motion(
-    el,
-    [
-      { transform: 'translate(0,0) scale(1)' },
-      {
-        offset: 0.39,
-        transform:
-          'translate(' + dx * 0.4 + 'px,' + (dy * 0.25 - 21) + 'px) scale(1.05) rotate(-6deg)',
-      },
-      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + scale + ')' },
-    ],
-    245,
-    'cubic-bezier(.25,.66,.33,1)',
-  );
-  el.remove();
-}
-function burst(rect, count = 14, full = false) {
-  if (reduced()) return;
-  const root = $('#fxlayer');
-  for (let i = 0; i < count; i++) {
-    const el = document.createElement('i');
-    el.className = 'spark';
-    const a = (i / count) * 2 * Math.PI + Math.random() * 0.25;
-    const dist = (full ? 85 : 18) + Math.random() * (full ? 165 : 34);
-    const x = Math.cos(a) * dist,
-      y = Math.sin(a) * dist + (full ? 42 : 0);
-    Object.assign(el.style, {
-      left: rect.left + rect.width / 2 + 'px',
-      top: rect.top + rect.height / 2 + 'px',
-      background: ['#ffd397', '#efa386', '#91ded0', '#faf0d5'][i % 4],
-    });
-    root.append(el);
-    motion(
-      el,
-      [
-        { transform: 'scale(.4)', opacity: 1 },
-        { offset: 0.2, opacity: 1 },
-        { transform: 'translate(' + x + 'px,' + y + 'px) rotate(135deg) scale(.2)', opacity: 0 },
-      ],
-      full ? 900 : 425,
-    ).finally(() => el.remove());
-  }
-}
 async function choose(el) {
   if (busy || modal || !inGame || el.disabled) return;
   const id = +el.dataset.id,
@@ -306,31 +251,18 @@ async function choose(el) {
     paint(out.beforeClear);
     const dest = $('[data-stored="' + id + '"]');
     dest.style.visibility = 'hidden';
-    await fly(rect, dest.getBoundingClientRect(), state.kinds[id]);
+    await transfer(rect, dest.getBoundingClientRect(), state.kinds[id], { intro: state.turn <= 3 });
     dest.style.visibility = '';
     sound.play('land');
     if (out.matched.length) {
       const now = performance.now();
-      streak = now - lastMatch < 5200 ? streak + 1 : 1;
+      streak = lastMatch && now - lastMatch < 5200 ? streak + 1 : 1;
       lastMatch = now;
       sound.play('match', streak);
       sound.buzz([9, 28, 15]);
-      message(streak > 1 ? '连续归档  × ' + streak : names[state.kinds[id]] + ' · 已归档', 950);
-      await Promise.all(
-        out.matched.map((x) => {
-          const e = $('[data-stored="' + x + '"]');
-          burst(e.getBoundingClientRect(), 8);
-          return motion(
-            e,
-            [
-              { transform: 'scale(1)' },
-              { offset: 0.35, transform: 'scale(1.13)', filter: 'brightness(1.4)' },
-              { transform: 'scale(.28)', opacity: 0 },
-            ],
-            205,
-          );
-        }),
-      );
+      const cards = out.matched.map(x => $('[data-stored="' + x + '"]'));
+      $('#callout').textContent = '';
+      await archive(cards, state.kinds[id], names[state.kinds[id]], streak);
     } else if (state.tray.length === 6) {
       sound.play('danger');
       message('收纳匣仅余一格');
@@ -347,10 +279,10 @@ async function tool(k) {
   const rects = new Map(
     $$('[data-stored]').map((e) => [+e.dataset.stored, e.getBoundingClientRect()]),
   );
-  const before = $('#tray').getBoundingClientRect();
   setBusy(true);
   try {
     useTool(state, k);
+    toolSeal(k);
     save();
     sound.play(k);
     sound.buzz([9, 30, 9]);
@@ -361,10 +293,10 @@ async function tool(k) {
         oldTray
           .slice(0, 3)
           .map((id) =>
-            fly(
+            transfer(
               rects.get(id),
               $('#reserve [data-id="' + id + '"]').getBoundingClientRect(),
-              state.kinds[id],
+              state.kinds[id], { label: '暂存' },
             ),
           ),
       );
@@ -394,7 +326,7 @@ async function tool(k) {
       );
       const target = changed && document.querySelector('[data-id="' + changed.id + '"]');
       if (target)
-        await fly(rects.get(changed.id), target.getBoundingClientRect(), state.kinds[changed.id]);
+        await transfer(rects.get(changed.id), target.getBoundingClientRect(), state.kinds[changed.id], { label: '撤回' });
       else
         await motion(
           $('#tray'),
@@ -405,13 +337,14 @@ async function tool(k) {
           ],
           220,
         );
-      burst(before, 7);
+
     }
   } finally {
     setBusy(false);
   }
 }
 function showDialog(kind, title, body, kicker = 'FIELD NOTES', close = true) {
+  clearFeedback();
   const veil = $('#veil');
   if (!modal) returnFocus = document.activeElement;
   modal = kind;
@@ -569,7 +502,7 @@ function settle() {
     won ? 'EXPEDITION COMPLETE' : 'END OF DIVE',
     false,
   );
-  if (won) burst($('.dialog-plate').getBoundingClientRect(), 44, true);
+  resultSeal(won);
 }
 document.addEventListener('pointerdown', () => sound.unlock(), { capture: true, passive: true });
 document.addEventListener('keydown', (e) => {

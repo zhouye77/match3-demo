@@ -143,7 +143,7 @@ with sync_playwright() as pw:
             if width<500:
                 p.set_viewport_size({"width":width,"height":height-65});viewport_check(p)
                 # Emulate explicit nonzero CSS safe-area values in addition to viewport resizes.
-                css=p.locator('link[rel=stylesheet]').evaluate("(el)=>fetch(el.href).then(r=>r.text())")
+                css=p.locator('link[rel=stylesheet][href^="style.css"]').evaluate("(el)=>fetch(el.href).then(r=>r.text())")
                 for edge,inset in [("top",30),("bottom",22),("left",6),("right",6)]:
                     css=css.replace("env(safe-area-inset-"+edge+")",str(inset)+"px")
                 p.add_style_tag(content=css);viewport_check(p)
