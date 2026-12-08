@@ -39,6 +39,8 @@ let streak = 0,
   mode = '',
   layoutKey = '';
 const sound = new Sound(prefs);
+let pickupOrigin = null;
+let pendingPick = null;
 function setBusy(value) {
   busy = value;
   $('.play').setAttribute('aria-busy', String(value));
@@ -241,6 +243,7 @@ async function choose(el) {
     out = pick(state, tiles, id);
   if (!out) return;
   setBusy(true);
+  pickupOrigin = rect;
   clearTimeout(callTimer);
   $('#callout').textContent = '';
   if (state.status === 'won' && !completed.includes(state.level)) completed.push(state.level);
@@ -260,7 +263,7 @@ async function choose(el) {
       lastMatch = now;
       sound.play('match', streak);
       sound.buzz([9, 28, 15]);
-      const cards = out.matched.map(x => $('[data-stored="' + x + '"]'));
+      const cards = out.matched.map((x) => $('[data-stored="' + x + '"]'));
       $('#callout').textContent = '';
       await archive(cards, state.kinds[id], names[state.kinds[id]], streak);
     } else if (state.tray.length === 6) {
@@ -271,7 +274,12 @@ async function choose(el) {
     if (out.matched.length) renderTray();
     setBusy(false);
   }
+  pickupOrigin = null;
+  const next = pendingPick;
+  pendingPick = null;
+  next?.classList.remove('pending-pick');
   if (state.status !== 'playing') settle();
+  else if (next?.isConnected && !next.disabled && !document.hidden) choose(next);
 }
 async function tool(k) {
   if (busy || modal || !canUse(state, k)) return;
@@ -296,7 +304,8 @@ async function tool(k) {
             transfer(
               rects.get(id),
               $('#reserve [data-id="' + id + '"]').getBoundingClientRect(),
-              state.kinds[id], { label: '暂存' },
+              state.kinds[id],
+              { label: '暂存' },
             ),
           ),
       );
@@ -326,7 +335,12 @@ async function tool(k) {
       );
       const target = changed && document.querySelector('[data-id="' + changed.id + '"]');
       if (target)
-        await transfer(rects.get(changed.id), target.getBoundingClientRect(), state.kinds[changed.id], { label: '撤回' });
+        await transfer(
+          rects.get(changed.id),
+          target.getBoundingClientRect(),
+          state.kinds[changed.id],
+          { label: '撤回' },
+        );
       else
         await motion(
           $('#tray'),
@@ -337,7 +351,6 @@ async function tool(k) {
           ],
           220,
         );
-
     }
   } finally {
     setBusy(false);
@@ -526,7 +539,24 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b || b.disabled || busy) return;
+  if (!b || b.disabled) return;
+  if (busy) {
+    // Keep one deliberate tap on another tile. Repeated taps inside the
+    // previous footprint must never pick the specimen it just uncovered.
+    if (
+      !pendingPick &&
+      pickupOrigin &&
+      b.dataset.id !== undefined &&
+      (e.clientX < pickupOrigin.left ||
+        e.clientX > pickupOrigin.right ||
+        e.clientY < pickupOrigin.top ||
+        e.clientY > pickupOrigin.bottom)
+    ) {
+      pendingPick = b;
+      b.classList.add('pending-pick');
+    }
+    return;
+  }
   if (b.dataset.id !== undefined) {
     choose(b);
     return;

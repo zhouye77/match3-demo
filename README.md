@@ -47,3 +47,9 @@ python3 tests/browser.py --browser webkit --artifacts /tmp/tide-captures
 
 浏览器测试前先运行本地 HTTP 服务。指定 `--url` 可测试自定义地址，`--smoke` 运行短流程。工作分支的 GitHub Actions 对本地候选版本执行 WebKit 回归，合并到 main 后等线上模块与提交一致，再从正式网址试玩并保存截图。现有 Pages 发布流程独立运行。
 
+
+## 触屏反馈回归
+
+浅湾首三次普通取牌会先回弹，再沿金色弧线飞入匣格。三枚同类到齐时一起亮边，匣边出现放射纹与归档印。减少动态时，源位置与匣格以静态描边确认，“入匣”和归档印会继续显示。飞行期间可以预点另一枚露出的牌一次。
+
+`tests/feedback.py` 使用触屏 WebKit 录制 320 × 568 和 390 × 844 的普通、减少动态流程。测试检查移动距离、可视范围和持续时间，并解码实录检查飞牌、入匣标记和归档印的实际像素。运行依赖 Pillow、NumPy、ffmpeg 及 Playwright WebKit。录像、关键帧和测试结果附在对应提交的 GitHub Actions 运行中。

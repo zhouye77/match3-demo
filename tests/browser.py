@@ -119,6 +119,22 @@ with sync_playwright() as pw:
     assert saved(p)["run"]["reserve"]==parked
     tap_id(p,parked[0]);assert parked[0] not in saved(p)["run"]["reserve"]
     p.close()
+
+    # Two deliberate taps on different exposed specimens survive the first flight.
+    p=page()
+    p.locator('#launch').tap()
+    # Simulate a Web Animations failure for the card. The frame-based fallback
+    # still accepts a deliberate second tap while the first is travelling.
+    p.evaluate("const animate=Element.prototype.animate;\n      Element.prototype.animate=function(...params){\n        if(this.classList.contains('flying'))throw Error('test interrupted animation setup');\n        return animate.apply(this,params);\n      };")
+    exposed=p.locator('.tile:enabled').all()
+    first=exposed[0].bounding_box()
+    last=exposed[-1].bounding_box()
+    for box in (first,last):
+        p.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+    p.wait_for_function("JSON.parse(localStorage.getItem('tide-archive-v1')).run.turn===2")
+    ready(p)
+    assert len(saved(p)['run']['tray'])==2
+    p.close()
     if args.smoke:
         p=page(reduce=True);p.locator("#launch").tap()
         for card in outcome_path(p,0,True):tap_id(p,card)
