@@ -2,6 +2,8 @@
 
 一款面向 iPhone 竖屏的海洋自然史题材叠层三消。用 Safari 打开 [开始潜航](https://zhouye77.github.io/match3-demo/)，可直接游玩。
 
+![390 × 844 触屏模拟环境的主界面与浅湾牌桌](media/playtest.webp)
+
 ## 潜航手记
 
 | 海域 | 深度 | 标本数 | 叠层 | 图案数 |
@@ -30,7 +32,7 @@ python3 -m http.server 3177 --directory docs
 
 - `docs/engine.mjs` 定义关卡形状、遮挡图、发牌、动作和存档。先按上层依赖构造合法取牌顺序，再沿该顺序交织同类牌组三元组。每一组窗口均在第七格溢出前清空。三个固定牌局附有可执行的完整解。
 - `docs/app.mjs` 与 `docs/style.css` 实现触控、轨迹、消除粒子、收纳警报、页面、弹窗与存档。动画期间锁住取牌和道具，先结算并保存逻辑动作，再播放表现。
-- `docs/assets/` 包含为本作生成、裁切及压缩的海蜇主视觉、海床、九张标本插图、手绘品牌符号，以及原创循环曲《测深》。`docs/sound.mjs` 用 Web Audio 合成点击、落牌、连消、道具及结算音色。
+- `docs/assets/` 包含为本作生成、裁切及压缩的海蜇主视觉、海床、九张标本插图、手绘品牌符号，以及 23.36 秒原创循环曲《测深》。曲谱和渲染器随 `tools/render_score.py` 提供，使用 Python、NumPy 与 ffmpeg 可以重新生成音频。`docs/sound.mjs` 用 Web Audio 合成点击、落牌、连消、道具及结算音色。
 - `tests/logic.mjs` 逐步验证三条完整解、满槽失败、第七格消除、道具组合与存档一致性。
 - `tests/browser.py` 通过真实浏览器触控事件进行胜败、恢复、设置、道具和响应式回归。脚本支持 Chromium 与 WebKit。报告的帧间隔仅对应运行该脚本的环境。
 
