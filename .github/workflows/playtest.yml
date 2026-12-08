@@ -37,6 +37,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           SITE: https://zhouye77.github.io/match3-demo/
+          TIDE_EXPORT_LIVE_CLIP: "1"
         run: |
           python - <<'PY'
           import os,time,urllib.request

@@ -7,6 +7,7 @@ import json
 import numpy as np
 import subprocess
 from pathlib import Path
+import os
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
@@ -172,8 +173,19 @@ with sync_playwright() as pw:
                         selected.append(matches[len(matches)//2])
                     selected += [stamp_frames[1],stamp_frames[len(stamp_frames)//2]]
                 print('PAINTED',tag,'seal_frames_at_20fps',len(stamp_frames),'flight_groups',[(int(g[0]),len(g)) for g in groups],flush=True)
-                times=[i/20 for i in selected]
+                times=sorted(i/20 for i in selected)
             strip(out,tag,times,195)
+            if tag=='390-normal' and not args.baseline and os.getenv('TIDE_EXPORT_LIVE_CLIP')=='1':
+                # Trim only the pre-game load and idle tail. Frame timing and all
+                # three real touch interactions are preserved in the H.264 clip.
+                start=max(0,times[0]-.72)
+                clip=args.output/'live-touch.mp4'
+                subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(start),
+                    '-i',str(out),'-t',str(times[-1]-start+.78),'-an','-c:v','libx264',
+                    '-pix_fmt','yuv420p','-preset','slow','-crf','25','-movflags','+faststart',str(clip)],check=True)
+                data=base64.b64encode(clip.read_bytes()).decode()
+                for i in range(0,len(data),6000):print('TIDE_CLIP '+data[i:i+6000],flush=True)
+
             print('FILM',tag,'seconds',len(arr)/20,flush=True)
     browser.close()
 
