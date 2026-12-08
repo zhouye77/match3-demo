@@ -188,4 +188,3 @@ with sync_playwright() as pw:
 
             print('FILM',tag,'seconds',len(arr)/20,flush=True)
     browser.close()
-

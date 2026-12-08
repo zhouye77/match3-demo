@@ -66,8 +66,7 @@ function mark(rect, source, label = '') {
   expire(el, source ? 560 : 710);
 }
 
-// A static origin and destination print remain legible when motion is reduced,
-// or if a browser cannot run Web Animations.
+// Reduced motion uses two static prints. Ordinary flights advance on actual paint ticks.
 export async function transfer(rect, dest, kind, { label = '入匣', intro = false } = {}) {
   mark(rect, true);
   const a = center(rect),
@@ -100,42 +99,44 @@ export async function transfer(rect, dest, kind, { label = '入匣', intro = fal
     [0.91, 1, end * 0.94, 0],
     [1, 1, end, 0],
   ];
-  // Use the same poses for legacy engines and interrupted animation setup.
-  async function frameFlight() {
-    const start = performance.now();
-    await new Promise((resolve) => {
-      function frame(now) {
-        const phase = Math.min(1, (now - start) / duration);
-        const next = poses.findIndex((p) => p[0] >= phase);
-        const right = poses[Math.max(1, next)],
-          left = poses[Math.max(0, next - 1)];
-        const mix = (phase - left[0]) / (right[0] - left[0]);
-        const blend = (i) => left[i] + (right[i] - left[i]) * mix;
-        card.style.transform = transform(blend(1), blend(2), blend(3));
-        if (phase < 1 && card.isConnected) requestAnimationFrame(frame);
-        else resolve();
-      }
-      requestAnimationFrame(frame);
-    });
-  }
-  try {
-    const animation = card.animate(
-      poses.map(([offset, t, s, angle]) => ({ offset, transform: transform(t, s, angle) })),
-      { duration, easing: 'linear', fill: 'both' },
-    );
-    if (animation.finished) await animation.finished;
-    else {
-      animation.cancel();
-      await frameFlight();
+  // Start the clock at the first paint. Bound each advance so a busy WebKit
+  // frame cannot skip the entire lift or erase the card before its first paint.
+  await new Promise((resolve) => {
+    let previous,
+      elapsed = 0,
+      token;
+    function finish() {
+      cancelAnimationFrame(token);
+      document.removeEventListener('visibilitychange', visibility);
+      resolve();
     }
-  } catch {
-    await frameFlight();
-  } finally {
-    card.remove();
-    line.classList.add('spent');
-    expire(line, 240);
-    mark(dest, false, label);
-  }
+    function visibility() {
+      if (document.hidden) finish();
+    }
+    function frame(now) {
+      elapsed += previous === undefined ? 0 : Math.min(42, now - previous);
+      previous = now;
+      const phase = Math.min(1, elapsed / duration);
+      const next = Math.max(
+        1,
+        poses.findIndex((p) => p[0] >= phase),
+      );
+      const right = poses[next],
+        left = poses[next - 1];
+      const mix = (phase - left[0]) / (right[0] - left[0]);
+      const blend = (i) => left[i] + (right[i] - left[i]) * mix;
+      card.style.transform = transform(blend(1), blend(2), blend(3));
+      if (phase < 1 && card.isConnected) token = requestAnimationFrame(frame);
+      else finish();
+    }
+    document.addEventListener('visibilitychange', visibility);
+    if (document.hidden) finish();
+    else token = requestAnimationFrame(frame);
+  });
+  card.remove();
+  line.classList.add('spent');
+  expire(line, 240);
+  mark(dest, false, label);
 }
 
 function rays(rect, large = false) {

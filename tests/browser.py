@@ -123,15 +123,8 @@ with sync_playwright() as pw:
     # Two deliberate taps on different exposed specimens survive the first flight.
     p=page()
     p.locator('#launch').tap()
-    # Simulate a Web Animations failure for the card. The frame-based fallback
-    # still accepts a deliberate second tap while the first is travelling.
-    p.evaluate("""() => {
-      const animate=Element.prototype.animate;
-      Element.prototype.animate=function(...params) {
-        if(this.classList.contains('flying'))throw Error('test interrupted animation setup');
-        return animate.apply(this,params);
-      };
-    }""")
+    # Core pickup, transfer and buffered input operate without Web Animations.
+    p.evaluate("() => {Element.prototype.animate=undefined;}")
     exposed=p.locator('.tile:enabled').all()
     first=exposed[0].bounding_box()
     last=exposed[-1].bounding_box()
