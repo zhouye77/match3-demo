@@ -15,3 +15,5 @@
 
 .thumb{display:grid;place-items:center;overflow:hidden}.thumb img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;border-radius:50%}
 .water{background:linear-gradient(#123c4140,#0d333a10 60%,#0c262c18),url(assets/sea-floor.webp) center 55%/cover}.water::before{opacity:.1}.water-label,.floor-mark{color:#d3d8bb;opacity:.88}.water.has-reserve .floor-mark{display:none}.tile,.mini{background:linear-gradient(140deg,#fff5da,#f0dfb8)}.tile.blocked{filter:brightness(.68) saturate(.62)}@media(max-width:760px){.cover-art{object-position:50% 18%}}
+#boot{position:fixed;inset:0;z-index:69;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;pointer-events:none;background:#0d282d}#boot strong{font:700 26px var(--serif);letter-spacing:.12em}#boot span{font:12px/1.5 sans-serif;color:var(--mute);letter-spacing:.16em}
+.tile.blocked{filter:none}.tile.blocked::after{content:"";position:absolute;inset:0;background:#152c37;opacity:.35;pointer-events:none}.tile img,.mini img,.flying img{mix-blend-mode:normal}.tile img{background:#fcf0d4}.water,#tray{contain:layout paint}

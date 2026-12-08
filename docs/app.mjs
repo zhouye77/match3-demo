@@ -9,7 +9,7 @@ let disk={};try{disk=JSON.parse(localStorage.getItem(KEY))||{};}catch{}
 const prefs={music:disk.music!==false,fx:disk.fx!==false,haptic:disk.haptic!==false};
 const completed=Array.isArray(disk.completed)?[...new Set(disk.completed.filter(i=>Number.isInteger(i)&&levels[i]))]:[];
 let state=validSave(disk.run)?disk.run:null, tiles=[],inGame=false,busy=false,modal='',returnFocus;
-let streak=0,lastMatch=0,callTimer,mode='';const sound=new Sound(prefs);
+let streak=0,lastMatch=0,callTimer,mode='',layoutKey='';const sound=new Sound(prefs);
 function setBusy(value){busy=value;$('.play').setAttribute('aria-busy',String(value));}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({...prefs,completed,run:state?.status==='playing'?state:null}));}catch{}}
 function home(){
@@ -20,7 +20,7 @@ function home(){
 }
 function enter(index,resume=false){
  hideDialog();if(!resume||state?.status!=='playing'||state.level!==index)state=newGame(index);
- tiles=blueprint(index).tiles;$("#board").replaceChildren();streak=0;lastMatch=0;inGame=true;setBusy(false);
+ tiles=blueprint(index).tiles;$("#board").replaceChildren();layoutKey='';streak=0;lastMatch=0;inGame=true;setBusy(false);
  $('#home').hidden=true;$('#game').hidden=false;document.body.classList.add('in-game');
  const l=levels[index];$('#dive-no').textContent='DIVE 0'+(index+1)+'   /   '+l.en.toUpperCase();$('#level-name').textContent=l.name;
  $('#water-label').textContent='DEPTH  /  '+l.depth+' M';$('#callout').textContent='';
@@ -30,6 +30,7 @@ function enter(index,resume=false){
 }
 function layout(){
  if(!inGame)return;const board=$('#board'),r=board.getBoundingClientRect(),cols=levels[state.level].layers[0][0].length,rows=levels[state.level].layers[0].length;
+ const key=[state.level,r.width,r.height].join('/');if(key===layoutKey)return;layoutKey=key;
  const stride=Math.min(r.width/(cols+.08),r.height/(rows+.12),81);
  board.style.setProperty('--tile',Math.max(1,stride*.97)+'px');
  board.querySelectorAll('.tile').forEach(el=>{const t=tiles[+el.dataset.id];
@@ -45,16 +46,17 @@ function renderBoard(){
  const board=$('#board'),els=new Map([...board.children].map(el=>[+el.dataset.id,el]));
  for(const t of tiles){let el=els.get(t.id);
    if(state.zones[t.id]!=='board'){el?.remove();continue;}
-   if(!el||+el.dataset.kind!==state.kinds[t.id]){const fresh=tileElement(t);if(el)el.replaceWith(fresh);else board.append(fresh);el=fresh;}
-   const blocked=!available(state,t);el.disabled=blocked;el.classList.toggle('blocked',blocked);el.setAttribute('aria-label',names[state.kinds[t.id]]+(blocked?'，被遮挡':''));
+   if(!el){el=tileElement(t);board.append(el);layoutKey='';}
+   else if(+el.dataset.kind!==state.kinds[t.id]){el.dataset.kind=state.kinds[t.id];el.innerHTML=plate(state.kinds[t.id]);el.setAttribute('aria-label',names[state.kinds[t.id]]+(el.disabled?'，被遮挡':''));}
+   const blocked=!available(state,t);if(el.disabled!==blocked){el.disabled=blocked;el.classList.toggle('blocked',blocked);el.setAttribute('aria-label',names[state.kinds[t.id]]+(blocked?'，被遮挡':''));}
  }
  for(const [id,el] of els)if(!tiles[id])el.remove();
 }
 function renderTray(ids=state.tray){
  $('#tray').innerHTML=Array.from({length:7},(_,i)=>'<div class="slot">'+(i<ids.length?'<div class="mini" data-stored="'+ids[i]+'">'+plate(state.kinds[ids[i]])+'</div>':'')+'</div>').join('');
 }
-function paint(){
- renderBoard();renderTray();const reserve=$('#reserve');reserve.hidden=!state.reserve.length;
+function paint(trayIds=state.tray){
+ renderBoard();renderTray(trayIds);const reserve=$('#reserve');reserve.hidden=!state.reserve.length;
  reserve.innerHTML='暂存区'+state.reserve.map(id=>'<button data-id="'+id+'" class="mini" aria-label="取回'+names[state.kinds[id]]+'">'+plate(state.kinds[id])+'</button>').join('');
  $('.water').classList.toggle('has-reserve',!!state.reserve.length);layout();
  $('#count').textContent=state.matched+' / '+tiles.length;$('#meter-fill').style.width=(100*state.matched/tiles.length)+'%';
@@ -87,15 +89,15 @@ async function choose(el){
  setBusy(true);clearTimeout(callTimer);$('#callout').textContent='';
  if(state.status==='won'&&!completed.includes(state.level))completed.push(state.level);save();
  try{
-   sound.play('pick');sound.buzz(8);paint();renderTray(out.beforeClear);
+   sound.play('pick');sound.buzz(8);paint(out.beforeClear);
    const dest=$('[data-stored="'+id+'"]');dest.style.visibility='hidden';
    await fly(rect,dest.getBoundingClientRect(),state.kinds[id]);dest.style.visibility='';sound.play('land');
    if(out.matched.length){
      const now=performance.now();streak=now-lastMatch<5200?streak+1:1;lastMatch=now;sound.play('match',streak);sound.buzz([9,28,15]);
-     if(streak>1)message('连续归档  × '+streak,950);
+     message(streak>1?'连续归档  × '+streak:names[state.kinds[id]]+' · 已归档',950);
      await Promise.all(out.matched.map(x=>{const e=$('[data-stored="'+x+'"]');burst(e.getBoundingClientRect(),8);return motion(e,[{transform:'scale(1)'},{offset:.35,transform:'scale(1.13)',filter:'brightness(1.4)'},{transform:'scale(.28)',opacity:0}],205);}));
    }else if(state.tray.length===6){sound.play('danger');message('收纳匣仅余一格');}
- }finally{paint();setBusy(false);}
+ }finally{if(out.matched.length)renderTray();setBusy(false);}
  if(state.status!=='playing')settle();
 }
 async function tool(k){
@@ -150,3 +152,16 @@ document.addEventListener('click',e=>{
 document.addEventListener('visibilitychange',()=>sound.visibility(document.hidden));
 home();
 
+
+// Show a loading seal only when the cover needs time to decode on a cold visit.
+const boot=$('#boot');
+let bootShown=false;
+const bootTimer=setTimeout(()=>{
+ if(!inGame&&!modal){boot.hidden=false;bootShown=true;}
+},160);
+const artwork=$('.cover-art');
+Promise.race([artwork.decode().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))]).then(async()=>{
+ clearTimeout(bootTimer);
+ if(bootShown)await motion(boot,[{opacity:1},{opacity:0}],180);
+ boot.remove();
+});

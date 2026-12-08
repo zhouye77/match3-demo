@@ -71,29 +71,58 @@ export function canUse(s,type) {
   if(type==='move')return s.tray.length>0;
   return type==='shuffle'&&new Set(s.kinds.filter((_,i)=>s.zones[i]==='board')).size>1;
 }
+// Keep tray and reserve identities. Complete held pairs first, then singletons,
+// then whole triples, assigning the required board faces to a legal take order.
+// Six different tray faces already require the parking tool to avoid a loss.
+export function planShuffle(s){
+  const rand=rng(levels[s.level].seed+s.turn*57+7);
+  const board=geometry(levels[s.level]).filter(t=>s.zones[t.id]==='board');
+  const stock=Array(names.length).fill(0),held=Array(names.length).fill(0);
+  for(const id of s.tray)held[s.kinds[id]]++;
+  for(const t of board)stock[s.kinds[t.id]]++;
+  for(const id of s.reserve)stock[s.kinds[id]]++;
+  const partial=mix(stock.map((_,kind)=>kind),rand).filter(k=>held[k]>0).sort((a,b)=>held[b]-held[a]);
+  const needed=[];
+  for(const k of partial){const n=3-held[k];needed.push(...Array(n).fill(k));stock[k]-=n;}
+  const sets=mix(stock.flatMap((count,k)=>Array(count/3).fill(k)),rand);
+  for(const k of sets)needed.push(k,k,k);
+  let result;
+  for(let attempt=0;attempt<6;attempt++){
+    const order=openOrder(board,rand),kinds=[...s.kinds],reserve=[...s.reserve],solution=[];
+    let next=0;
+    for(const kind of needed){
+      const parked=reserve.findIndex(id=>s.kinds[id]===kind);
+      if(parked>=0){solution.push(reserve.splice(parked,1)[0]);continue;}
+      const id=order[next++];kinds[id]=kind;solution.push(id);
+    }
+    result={kinds,solution};
+    if(board.some(t=>s.kinds[t.id]!==kinds[t.id]))break;
+  }
+  return result;
+}
 export function useTool(s,type){
   if(!canUse(s,type))return false;
   if(type==='undo')Object.assign(s,s.previous);
   if(type==='move'){const moved=s.tray.splice(0,3);moved.forEach(id=>s.zones[id]='reserve');s.reserve.push(...moved);}
-  if(type==='shuffle'){
-    const ids=s.zones.flatMap((z,i)=>z==='board'?[i]:[]),old=ids.map(i=>s.kinds[i]);
-    const next=mix([...old],rng(levels[s.level].seed+s.turn*57+7));
-    if(next.every((k,i)=>k===old[i]))next.push(next.shift());
-    ids.forEach((id,i)=>s.kinds[id]=next[i]);
-  }
+  if(type==='shuffle')s.kinds=planShuffle(s).kinds;
   s.previous=null;s.tools[type]--;s.turn++;return true;
 }
 export function validSave(s){
   if(!s||s.version!==1||!Number.isInteger(s.level)||!levels[s.level]||s.status!=='playing')return false;
-  const n=blueprint(s.level).tiles.length;
+  const {tiles}=blueprint(s.level),n=tiles.length;
+  if(!Array.isArray(s.kinds)||s.kinds.length!==n)return false;
+  const original=tiles.map(t=>t.kind).sort((a,b)=>a-b);
+  if(!s.kinds.every(k=>Number.isInteger(k)&&k>=0&&k<levels[s.level].kinds)||
+     ![...s.kinds].sort((a,b)=>a-b).every((k,i)=>k===original[i]))return false;
   function consistent(v){
     if(!Array.isArray(v?.zones)||v.zones.length!==n||!Array.isArray(v.tray)||v.tray.length>6||
        !Array.isArray(v.reserve)||v.reserve.length>3||!Number.isInteger(v.matched)||v.matched%3!==0)return false;
     return v.zones.every(z=>['board','reserve','tray','done'].includes(z))&&
       ['tray','reserve'].every(z=>new Set(v[z]).size===v[z].length&&v[z].every(id=>Number.isInteger(id)&&v.zones[id]===z)&&v.zones.filter(t=>t===z).length===v[z].length)&&
-      v.zones.filter(t=>t==='done').length===v.matched;
+      v.zones.filter(t=>t==='done').length===v.matched&&
+      names.every((_,k)=>v.tray.filter(id=>s.kinds[id]===k).length<3&&v.zones.filter((z,id)=>z==='done'&&s.kinds[id]===k).length%3===0);
   }
-  return consistent(s)&&Array.isArray(s.kinds)&&s.kinds.length===n&&s.kinds.every(k=>Number.isInteger(k)&&k>=0&&k<levels[s.level].kinds)&&
+  return consistent(s)&&
     ['undo','move','shuffle'].every(k=>[0,1].includes(s.tools?.[k]))&&Number.isSafeInteger(s.turn)&&s.turn>=0&&(!s.previous||consistent(s.previous));
 }
 

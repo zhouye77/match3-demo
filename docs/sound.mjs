@@ -8,7 +8,7 @@ const scores={
  lost:[[0,392,.32,.25],[.17,349,.35,.26],[.38,293.66,.65,.28]]
 };
 export class Sound{
- constructor(prefs){this.prefs=prefs;this.hidden=false;this.voices=new Set();}
+ constructor(prefs){this.prefs=prefs;this.hidden=false;}
  unlock(){
    if(!this.ctx){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
      try{this.ctx=new Audio();this.effects=this.ctx.createGain();this.effects.connect(this.ctx.destination);
@@ -26,9 +26,9 @@ export class Sound{
  }
  sync(){
    if(!this.ctx)return;
-   this.effects.gain.value=this.prefs.fx&&!this.hidden?.55:0;
+   this.effects.gain.value=(this.prefs.fx && !this.hidden) ? 0.55 : 0;
    const play=this.prefs.music&&!this.hidden;
-   this.music.gain.value=play?.39:0;
+   this.music.gain.value=play ? 0.39 : 0;
    if(play&&this.buffer&&!this.loop){this.loop=this.ctx.createBufferSource();this.loop.buffer=this.buffer;this.loop.loop=true;
      this.loop.connect(this.music);this.loop.start(0,(this.offset||0)%this.buffer.duration);this.started=this.ctx.currentTime;}
    if(!play&&this.loop){this.offset=(this.offset||0)+this.ctx.currentTime-this.started;this.loop.stop();this.loop.disconnect();this.loop=null;}
